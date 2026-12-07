@@ -37,62 +37,6 @@ enum CaptureTrigger: Equatable {
     case combo(HotKey)
 }
 
-/// The user's choice of capture trigger, persisted in UserDefaults.
-/// The key combo is kept even while double-tap is selected: it doubles as the fallback hot key
-/// whenever the double-tap detector cannot run (no permission).
-@MainActor
-final class TriggerSettings {
-    static let shared = TriggerSettings()
-
-    static let defaultCombo = HotKey(keyCode: UInt32(kVK_ANSI_A), modifiers: UInt32(optionKey | shiftKey))
-    static let defaultInterval: TimeInterval = 0.3
-
-    /// Called after any change, so the app can re-apply the trigger immediately.
-    var onChange: (() -> Void)?
-
-    private let defaults = UserDefaults.standard
-    private enum Key {
-        static let useCombo = "trigger.useCombo"
-        static let modifier = "trigger.modifier"
-        static let comboKeyCode = "trigger.combo.keyCode"
-        static let comboModifiers = "trigger.combo.modifiers"
-        static let interval = "trigger.interval"
-    }
-
-    var useCombo: Bool {
-        get { defaults.bool(forKey: Key.useCombo) }
-        set { defaults.set(newValue, forKey: Key.useCombo); onChange?() }
-    }
-
-    var modifier: DoubleTapModifier {
-        get { defaults.string(forKey: Key.modifier).flatMap(DoubleTapModifier.init(rawValue:)) ?? .option }
-        set { defaults.set(newValue.rawValue, forKey: Key.modifier); onChange?() }
-    }
-
-    var combo: HotKey {
-        get {
-            guard defaults.object(forKey: Key.comboKeyCode) != nil else { return Self.defaultCombo }
-            return HotKey(
-                keyCode: UInt32(defaults.integer(forKey: Key.comboKeyCode)),
-                modifiers: UInt32(defaults.integer(forKey: Key.comboModifiers))
-            )
-        }
-        set {
-            defaults.set(Int(newValue.keyCode), forKey: Key.comboKeyCode)
-            defaults.set(Int(newValue.modifiers), forKey: Key.comboModifiers)
-            onChange?()
-        }
-    }
-
-    /// Max gap between the two taps.
-    var interval: TimeInterval {
-        get { defaults.object(forKey: Key.interval) == nil ? Self.defaultInterval : defaults.double(forKey: Key.interval) }
-        set { defaults.set(newValue, forKey: Key.interval); onChange?() }
-    }
-
-    var trigger: CaptureTrigger { useCombo ? .combo(combo) : .doubleTap(modifier) }
-}
-
 // MARK: - Display helpers
 
 @MainActor

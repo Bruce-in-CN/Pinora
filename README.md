@@ -22,7 +22,8 @@ open build/Shot.app
 - 多屏同时冻结画面，每块屏幕一个浮层，盖得住全屏应用
 - 拖拽选区，显示像素尺寸
 - `Enter` / `⌘C` / 双击选区：复制；`⌘S`：保存并复制；`Esc`：取消；右键：清除选区或取消
-- 进入截图后整屏轻微变暗（0.12），顶部居中显示提示条「拖拽选择区域 · 单击选择窗口 · Esc 取消」（几秒后或开始选择时淡出），保留十字准星
+- 设置窗口（菜单栏「设置…」/ `⌘,`，SwiftUI + 工具栏标签页）：通用（开机启动、提示条、快门声、变暗程度）/ 快捷键（触发方式、冲突提示、截图内快捷键一览）/ 保存（PNG·JPG 与质量、是否询问位置、默认文件夹、文件名模板）/ 权限（实时状态与跳转）/ 关于；所有设置写入 UserDefaults 并立即生效
+- 进入截图后整屏轻微变暗（默认 0.12，可在设置里关 / 轻 / 中），顶部居中显示提示条「拖拽选择区域 · 单击选择窗口 · Esc 取消」（几秒后或开始选择时淡出），保留十字准星
 - 窗口识别：鼠标悬停高亮所在窗口（蓝框 + 外部变暗），单击选中该窗口矩形（裁剪冻结画面，不含阴影），拖拽仍是自由选区；不在任何窗口上时高亮整个屏幕，单击选中全屏；窗口列表在截图开始时一次性取得（`CGWindowListCopyWindowInfo`，前到后），悬停只做内存命中测试
 - 保存：点保存按钮或 `⌘S` 弹出保存面板（默认文件名 `Shot yyyy-MM-dd HH.mm.ss.png`，可存 png / jpg，从上次使用的文件夹开始，默认桌面）；保存后同时复制并结束，取消则回到标注状态
 - 每次截图开始时没有激活任何工具（工具栏仅用淡轮廓提示上次用的工具），所以双击选区内任意位置都是复制；例外：双击已有文字 = 重新编辑，文字工具下双击空白 = 新建文字
@@ -51,10 +52,12 @@ open build/Shot.app
 | `ScreenCapturer.swift` | `SCScreenshotManager` 逐屏截图 |
 | `CaptureCoordinator.swift` | 一次截图会话的生命周期 |
 | `OverlayWindow.swift` / `OverlayView.swift` | 冻结浮层（截图作为 layer 内容，1:1 映射）、状态机、选区与标注交互 |
-| `CaptureTrigger.swift` | 触发方式模型、UserDefaults 持久化、快捷键显示名 |
+| `CaptureTrigger.swift` | 触发方式模型、快捷键显示名 |
 | `ModifierDoubleTapDetector.swift` | 双击修饰键检测（listen-only CGEventTap） |
 | `TriggerManager.swift` | 应用触发方式、权限缺失时回退组合键、轮询授权 |
-| `SettingsWindowController.swift` / `ShortcutRecorderView.swift` | 设置窗口与快捷键录制控件 |
+| `AppSettings.swift` | 全部设置的单一模型（UserDefaults，所有键与迁移说明见文件内） |
+| `SettingsWindowController.swift` / `SettingsView.swift` | 设置窗口（NSTabViewController 工具栏标签 + SwiftUI Form） |
+| `ShortcutRecorderView.swift` | 快捷键录制控件（SwiftUI 中以 NSViewRepresentable 包装） |
 | `Annotation.swift` | 标注矢量模型、撤销/重做 `AnnotationStore`、预设与会话记忆 |
 | `AnnotationRenderer.swift` | 标注绘制、马赛克预渲染、原生像素导出合成 |
 | `ToolbarView.swift` / `TooltipView.swift` | 手绘的浮动工具栏（工具 / 撤销 / 颜色 / 线宽 / 马赛克模式）与悬停提示 |

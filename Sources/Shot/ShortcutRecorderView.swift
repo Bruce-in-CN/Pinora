@@ -5,7 +5,7 @@ import AppKit
 final class ShortcutRecorderView: NSButton {
     var onChange: ((HotKey) -> Void)?
 
-    var hotKey: HotKey = TriggerSettings.defaultCombo { didSet { refreshTitle() } }
+    var hotKey: HotKey = AppSettings.defaultCombo { didSet { refreshTitle() } }
     private var recording = false { didSet { refreshTitle() } }
 
     init() {

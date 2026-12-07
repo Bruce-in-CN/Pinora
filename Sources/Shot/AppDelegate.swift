@@ -13,8 +13,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setUpStatusItem()
 
         triggers.onTrigger = { [weak self] in self?.startCapture() }
-        triggers.observe { [weak self] status in self?.updateCaptureItem(status) }
-        TriggerSettings.shared.onChange = { [weak self] in self?.triggers.apply() }
+        triggers.observe { [weak self] status in
+            self?.updateCaptureItem(status)
+            AppSettings.shared.triggerStatus = status
+        }
+        AppSettings.shared.onTriggerChange = { [weak self] in self?.triggers.apply() }
         triggers.apply()
 
         if !Permissions.hasScreenCaptureAccess {
@@ -23,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Double-tap is the default trigger, so explain the extra permission up front (once per launch).
         let status = triggers.status
         if case .doubleTap(let modifier) = status.trigger, !status.detectorActive, !status.permissionGranted {
-            let fallback = status.activeCombo?.displayString ?? TriggerSettings.defaultCombo.displayString
+            let fallback = status.activeCombo?.displayString ?? AppSettings.defaultCombo.displayString
             Permissions.showInputMonitoringOnboarding(modifierSymbol: modifier.symbol, fallback: fallback)
         }
     }
@@ -85,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openSettings() {
-        if settingsWindow == nil { settingsWindow = SettingsWindowController(manager: triggers) }
+        if settingsWindow == nil { settingsWindow = SettingsWindowController() }
         settingsWindow?.show()
     }
 

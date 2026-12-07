@@ -40,7 +40,7 @@ final class TriggerManager {
         pollTimer?.invalidate()
         pollTimer = nil
 
-        let settings = TriggerSettings.shared
+        let settings = AppSettings.shared
         var s = Status(trigger: settings.trigger)
 
         switch settings.trigger {
@@ -82,7 +82,7 @@ final class TriggerManager {
     private func pollTick() {
         guard case .doubleTap(let modifier) = status.trigger, !status.detectorActive else { return }
         guard Permissions.hasInputMonitoring else { return }
-        if detector.start(modifier: modifier, interval: TriggerSettings.shared.interval) {
+        if detector.start(modifier: modifier, interval: AppSettings.shared.interval) {
             apply() // permission arrived: switch over live
         } else if !status.permissionGranted || !status.tapFailed {
             status.permissionGranted = true

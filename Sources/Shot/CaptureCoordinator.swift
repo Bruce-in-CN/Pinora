@@ -63,20 +63,43 @@ final class CaptureCoordinator {
             break
         case .copy(let image):
             ImageOutput.copyToPasteboard(image)
+            ShutterSound.playIfEnabled()
         case .save(let image):
-            // Overlays sit at .screenSaver level: hide them so the panel is visible, and bring them back
-            // untouched if the user cancels.
+            // Overlays sit at .screenSaver level: hide them so a panel or alert is visible, and bring them
+            // back untouched if the user cancels or the write fails.
             let keyOverlay = overlays.first { $0.isKeyWindow }
             overlays.forEach { $0.orderOut(nil) }
-            if !ImageOutput.saveWithPanel(image) {
+            let saved = AppSettings.shared.askLocation
+                ? ImageOutput.saveWithPanel(image)
+                : ImageOutput.saveToDefaultFolder(image)
+            if !saved {
                 overlays.forEach { $0.orderFrontRegardless() }
                 NSApp.activate(ignoringOtherApps: true)
                 (keyOverlay ?? overlays.first)?.makeKey()
                 return
             }
+            ShutterSound.playIfEnabled()
         }
         overlays.forEach { $0.orderOut(nil) }
         overlays.removeAll()
         isCapturing = false
+    }
+}
+
+/// The system screenshot sound, played when a capture is completed (copied or saved).
+@MainActor
+enum ShutterSound {
+    private static let sound: NSSound? = {
+        let dir = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/"
+        for name in ["Screen Capture.aif", "Shutter.aif"] {
+            if let s = NSSound(contentsOfFile: dir + name, byReference: true) { return s }
+        }
+        return NSSound(named: "Pop")
+    }()
+
+    static func playIfEnabled() {
+        guard AppSettings.shared.shutterSound else { return }
+        sound?.stop()
+        sound?.play()
     }
 }

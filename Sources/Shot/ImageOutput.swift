@@ -12,37 +12,48 @@ enum ImageOutput {
         pb.writeObjects([image])
     }
 
-    private static let lastDirectoryKey = "save.lastDirectory"
-
-    /// Last folder used in the save panel; the Desktop until the user picks another.
-    private static var lastDirectory: URL {
-        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
-        guard let path = UserDefaults.standard.string(forKey: lastDirectoryKey) else { return desktop }
-        var isDir: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
-            ? URL(fileURLWithPath: path, isDirectory: true) : desktop
-    }
-
+    /// Default file name for the chosen format, from the file-name template.
     static func defaultFileName(for date: Date = Date()) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return "Shot \(formatter.string(from: date)).png"
+        let settings = AppSettings.shared
+        return "\(settings.fileName(for: date)).\(settings.format.fileExtension)"
     }
 
     /// Asks where to save (png or jpg). On success the file is written and the image is also copied.
     /// Returns false when the user cancels or the write fails, so the caller can resume annotating.
     /// The caller must have hidden the screen-saver-level overlays, or the panel would open underneath.
     static func saveWithPanel(_ image: NSImage) -> Bool {
+        let settings = AppSettings.shared
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png, .jpeg]
+        // The chosen default format first, so a name typed without an extension gets that format.
+        panel.allowedContentTypes = settings.format == .png ? [.png, .jpeg] : [.jpeg, .png]
         panel.nameFieldStringValue = defaultFileName()
-        panel.directoryURL = lastDirectory
+        panel.directoryURL = settings.saveFolder
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return false }
 
-        UserDefaults.standard.set(url.deletingLastPathComponent().path, forKey: lastDirectoryKey)
+        settings.saveFolderPath = url.deletingLastPathComponent().path // the panel remembers the folder it was used in
+        return write(image, to: url)
+    }
+
+    /// "Ask for location" is off: write straight to the default folder under a unique, templated name.
+    static func saveToDefaultFolder(_ image: NSImage) -> Bool {
+        let settings = AppSettings.shared
+        let folder = settings.saveFolder
+        let base = settings.fileName()
+        let ext = settings.format.fileExtension
+        var url = folder.appendingPathComponent("\(base).\(ext)")
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = folder.appendingPathComponent("\(base) \(n).\(ext)")
+            n += 1
+        }
+        return write(image, to: url)
+    }
+
+    /// Encodes by extension (jpg/jpeg → JPEG at the configured quality, else PNG), writes, then also copies.
+    private static func write(_ image: NSImage, to url: URL) -> Bool {
         let isJPEG = ["jpg", "jpeg"].contains(url.pathExtension.lowercased())
         guard let data = isJPEG ? jpegData(image) : pngData(image) else { return false }
         do {
@@ -51,8 +62,7 @@ enum ImageOutput {
             return true
         } catch {
             NSLog("Shot: save failed: \(error)")
-            let alert = NSAlert(error: error)
-            alert.runModal()
+            NSAlert(error: error).runModal()
             return false
         }
     }
@@ -61,7 +71,7 @@ enum ImageOutput {
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         let rep = NSBitmapImageRep(cgImage: cg)
         rep.size = image.size
-        return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.92])
+        return rep.representation(using: .jpeg, properties: [.compressionFactor: AppSettings.shared.jpegQuality])
     }
 
     private static func pngData(_ image: NSImage) -> Data? {

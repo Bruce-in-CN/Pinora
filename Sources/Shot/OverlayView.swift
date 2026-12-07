@@ -102,7 +102,7 @@ final class OverlayView: NSView {
     private var editingWidthIndex = 1
 
     /// Dim over the frozen screen while nothing is selected (0 = untouched screen).
-    private let idleDimAlpha: CGFloat = 0.12
+    private var idleDimAlpha: CGFloat { AppSettings.shared.idleDimAlpha }
     /// Dim outside the selection once one exists.
     private let selectedDimAlpha: CGFloat = 0.28
 
@@ -164,6 +164,7 @@ final class OverlayView: NSView {
     }
 
     private func showHint() {
+        guard AppSettings.shared.showHint else { return }
         hintTimer?.invalidate()
         hint.frame.origin = NSPoint(x: ((bounds.width - hint.frame.width) / 2).rounded(), y: 48)
         hint.alphaValue = 1
