@@ -1,5 +1,5 @@
 import AppKit
-import ScreenCaptureKit
+@preconcurrency import ScreenCaptureKit
 
 /// A frozen image of one display, at native pixel resolution.
 struct DisplaySnapshot {
