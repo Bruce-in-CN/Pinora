@@ -73,9 +73,12 @@ final class OverlayView: NSView {
     var onSelectionStarted: (() -> Void)?
 
     private let snapshot: DisplaySnapshot
-    private(set) var state: OverlayState = .selecting
-    private var selection: NSRect?
+    private(set) var state: OverlayState = .selecting { didSet { updateCrosshair() } }
+    private var selection: NSRect? { didSet { if (oldValue == nil) != (selection == nil) { updateCrosshair() } } }
     private var mouse: NSPoint = .zero
+    /// The mouse is over this screen (each screen has its own overlay).
+    private var mouseInside = false
+    private let crosshair = CrosshairView(frame: .zero)
     private var drag: DragMode = .none
 
     private let store = AnnotationStore()
@@ -118,6 +121,9 @@ final class OverlayView: NSView {
             options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect, .cursorUpdate],
             owner: self
         ))
+        crosshair.frame = bounds
+        crosshair.autoresizingMask = [.width, .height]
+        addSubview(crosshair) // first, so the toolbar and the hint sit above the lines
         toolbar.isHidden = true
         addSubview(toolbar)
         tooltip.isHidden = true
@@ -138,8 +144,16 @@ final class OverlayView: NSView {
     /// Called on the screen under the mouse when capture starts: first hover target and the hint pill.
     func activate() {
         if let w = window { mouse = convert(w.mouseLocationOutsideOfEventStream, from: nil) }
+        mouseInside = bounds.contains(mouse)
         updateHover()
+        updateCrosshair()
         showHint()
+    }
+
+    /// Guide lines only before anything is selected, and only on the screen the mouse is on.
+    private func updateCrosshair() {
+        let show = state == .selecting && selection == nil && mouseInside
+        crosshair.update(at: show ? mouse : nil)
     }
 
     private func windowRect(at p: NSPoint) -> NSRect {
@@ -156,10 +170,14 @@ final class OverlayView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         mouse = convert(event.locationInWindow, from: nil)
+        mouseInside = true
         updateHover()
+        updateCrosshair()
     }
 
     override func mouseExited(with event: NSEvent) {
+        mouseInside = false
+        updateCrosshair()
         if hoverRect != nil { hoverRect = nil; needsDisplay = true }
     }
 
@@ -191,6 +209,7 @@ final class OverlayView: NSView {
 
     /// Drops everything (selection, annotations, editor) — used when another screen takes over.
     func clearSelection() {
+        toolbar.clearPress()
         discardTextEditor()
         selection = nil
         drag = .none
@@ -356,14 +375,12 @@ final class OverlayView: NSView {
                 border.lineWidth = 2
                 border.stroke()
                 drawSizeLabel(for: target)
-                drawCrosshair()
                 return
             }
             if idleDimAlpha > 0 {
                 NSColor.black.withAlphaComponent(idleDimAlpha).setFill()
                 bounds.fill()
             }
-            drawCrosshair()
             return
         }
 
@@ -470,20 +487,6 @@ final class OverlayView: NSView {
         return NSPoint(x: start.x + sx * side, y: start.y + sy * side)
     }
 
-    /// Dark halo under a light line, so the crosshair reads on both light and dark content.
-    private func drawCrosshair() {
-        guard bounds.contains(mouse) else { return }
-        let path = NSBezierPath()
-        path.move(to: NSPoint(x: mouse.x + 0.5, y: 0)); path.line(to: NSPoint(x: mouse.x + 0.5, y: bounds.height))
-        path.move(to: NSPoint(x: 0, y: mouse.y + 0.5)); path.line(to: NSPoint(x: bounds.width, y: mouse.y + 0.5))
-        NSColor.black.withAlphaComponent(0.45).setStroke()
-        path.lineWidth = 3
-        path.stroke()
-        NSColor.white.withAlphaComponent(0.95).setStroke()
-        path.lineWidth = 1
-        path.stroke()
-    }
-
     private func drawSizeLabel(for sel: NSRect) {
         let px = pixelRect(for: sel)
         let text = "\(Int(px.width)) × \(Int(px.height))" as NSString
@@ -523,11 +526,11 @@ final class OverlayView: NSView {
     private func updateCursor(at p: NSPoint) {
         if !toolbar.isHidden && toolbar.frame.contains(p) { NSCursor.arrow.set(); return }
         guard state == .annotating, let sel = selection else {
-            (state == .editingText ? NSCursor.arrow : NSCursor.crosshair).set()
+            (state == .editingText ? NSCursor.arrow : Reticle.cursor).set()
             return
         }
         if tool != nil {
-            NSCursor.crosshair.set()
+            Reticle.cursor.set()
         } else if let a = selectedAnnotation, annotationHandle(at: p, for: a, origin: sel.origin) != nil {
             NSCursor.crosshair.set()
         } else if hitAnnotation(p) != nil {
@@ -537,7 +540,7 @@ final class OverlayView: NSView {
         } else if sel.contains(p) {
             NSCursor.openHand.set()
         } else {
-            NSCursor.crosshair.set()
+            Reticle.cursor.set()
         }
     }
 
@@ -545,12 +548,14 @@ final class OverlayView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         mouse = convert(event.locationInWindow, from: nil)
-        if selection == nil { needsDisplay = true }
+        mouseInside = true
         updateHover()
+        updateCrosshair() // moves the line layers only; no redraw of the screen
         updateCursor(at: mouse)
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard !toolbar.isShowingPressFeedback else { return }
         window?.makeKey()
         if state == .editingText {
             commitText() // clicking outside commits; the click itself is consumed
@@ -790,6 +795,7 @@ final class OverlayView: NSView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
+        guard !toolbar.isShowingPressFeedback else { return }
         if state == .editingText { commitText(); return }
         // Right click: drop the selection, or cancel when there is none.
         if selection != nil { clearSelection() } else { onFinish?(.cancel) }
@@ -888,6 +894,7 @@ final class OverlayView: NSView {
     // MARK: - Keyboard
 
     override func keyDown(with event: NSEvent) {
+        guard !toolbar.isShowingPressFeedback else { return }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let cmd = flags.contains(.command)
         let shift = flags.contains(.shift)
@@ -895,11 +902,13 @@ final class OverlayView: NSView {
 
         switch (event.keyCode, cmd, key) {
         case (53, _, _): // Esc
-            if state == .editingText { commitText() } else { onFinish?(.cancel) }
+            if state == .editingText { commitText() }
+            else if state == .annotating { toolbar.press(.cancel) }
+            else { onFinish?(.cancel) }
         case (36, _, _), (76, _, _), (_, true, "c"): // Return, Enter, ⌘C
-            finish(copy: true)
+            pressFinish(copy: true)
         case (_, true, "s"):
-            finish(copy: false)
+            pressFinish(copy: false)
         case (_, true, "z"):
             if state == .annotating { shift ? redo() : undo() }
         case (51, _, _), (117, _, _): // Backspace, forward delete
@@ -940,12 +949,23 @@ final class OverlayView: NSView {
 
     // MARK: - Output
 
+    /// The capture is back on screen after a save that did not happen: let the toolbar take input again.
+    func resetFinishFeedback() { toolbar.clearPress() }
+
+    /// Keyboard copy / save: goes through the toolbar button so it flashes like a click would.
+    private func pressFinish(copy: Bool) {
+        commitText()
+        guard state == .annotating, !toolbar.isHidden else { return finish(copy: copy) }
+        toolbar.press(copy ? .copy : .save)
+    }
+
     private func finish(copy: Bool) {
         commitText()
         guard state == .annotating, let sel = selection,
               let image = AnnotationRenderer.export(
                 base: snapshot.image, selection: sel, canvas: bounds, items: store.items, mosaic: mosaicImage
               ) else {
+            toolbar.clearPress()
             NSSound.beep()
             return
         }

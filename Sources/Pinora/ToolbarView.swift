@@ -30,6 +30,9 @@ final class ToolbarView: NSView {
 
     private var showsStyleRow: Bool { showsColors || showsWidths || showsMosaicModes }
 
+    /// The buttons that end the capture; pressing one (or its shortcut) flashes it before it runs.
+    enum FinishAction { case cancel, save, copy }
+
     private enum Item: Equatable {
         case tool(AnnotationTool), undo, redo, cancel, save, copy
         case color(Int), width(Int)
@@ -43,6 +46,13 @@ final class ToolbarView: NSView {
     }
 
     private var slots: [Slot] = []
+    /// The finish button that was pressed; set until the capture closes (or comes back after a cancelled save).
+    private var pressedAction: FinishAction?
+    private let flashView = ActionFlashView()
+    /// Layer order, bottom to top: the panel background (this view), the hover box, the buttons, the press flash.
+    private let hoverBox = HoverBoxView()
+    private lazy var slotsView = SlotsView { [unowned self] in for slot in self.slots { self.draw(slot) } }
+    var isShowingPressFeedback: Bool { pressedAction != nil }
     private(set) var contentSize: NSSize = .zero
 
     private let pad: CGFloat = 8
@@ -55,12 +65,26 @@ final class ToolbarView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         installHoverTracking()
+        slotsView.autoresizingMask = [.width, .height]
+        flashView.isHidden = true
+        for view in [hoverBox, slotsView, flashView] { addSubview(view) }
         rebuild()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
     override var isFlipped: Bool { true }
+
+    /// Every state change marks this view dirty; the buttons live in their own view, and the hover box may
+    /// need to follow (a tool that just became active, undo that just became unavailable).
+    override var needsDisplay: Bool {
+        didSet {
+            guard needsDisplay else { return }
+            slotsView.needsDisplay = true
+            refreshHoverBox()
+        }
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
 
@@ -125,6 +149,7 @@ final class ToolbarView: NSView {
         slots = result
         contentSize = NSSize(width: ceil(width), height: height)
         setFrameSize(contentSize)
+        slotsView.frame = bounds
         needsDisplay = true
     }
 
@@ -142,8 +167,7 @@ final class ToolbarView: NSView {
             NSColor(white: 1, alpha: 0.1).setFill()
             NSRect(x: pad, y: rowHeight - 0.5, width: bounds.width - pad * 2, height: 1).fill()
         }
-
-        for slot in slots { draw(slot) }
+        // The buttons are drawn by `slotsView`, above the hover box.
     }
 
     private func draw(_ slot: Slot) {
@@ -167,9 +191,9 @@ final class ToolbarView: NSView {
 
         case .undo: drawSymbol("arrow.uturn.backward", in: r, color: NSColor(white: 1, alpha: canUndo ? 0.85 : 0.28))
         case .redo: drawSymbol("arrow.uturn.forward", in: r, color: NSColor(white: 1, alpha: canRedo ? 0.85 : 0.28))
-        case .cancel: drawActionIcon(.cancel, in: r, color: NSColor.systemRed)
-        case .save: drawActionIcon(.save, in: r, color: NSColor(white: 1, alpha: 0.85))
-        case .copy: drawActionIcon(.copy, in: r, color: NSColor.systemGreen)
+        case .cancel: Self.drawActionIcon(.cancel, in: r, color: .systemRed)
+        case .save: Self.drawActionIcon(.save, in: r, color: NSColor(white: 1, alpha: 0.85))
+        case .copy: Self.drawActionIcon(.copy, in: r, color: .systemGreen)
 
         case .color(let i):
             let d: CGFloat = 16
@@ -199,16 +223,38 @@ final class ToolbarView: NSView {
         }
     }
 
+    /// Hover box colors for a button: finish buttons take a tint of their own color. Nil for disabled
+    /// undo / redo and for a button that is already highlighted.
+    private func hoverStyle(for item: Item) -> (fill: NSColor, border: NSColor)? {
+        switch item {
+        case .separator: nil
+        case .tool(let tool) where tool == activeTool: nil
+        case .mosaicMode(let brush) where brush == mosaicBrush: nil
+        case .width(let i) where i == widthIndex: nil
+        case .undo where !canUndo, .redo where !canRedo: nil
+        case .cancel: (NSColor.systemRed.withAlphaComponent(0.16), NSColor.systemRed.withAlphaComponent(0.6))
+        case .save: (NSColor.systemBlue.withAlphaComponent(0.2), NSColor.systemBlue.withAlphaComponent(0.7))
+        case .copy: (NSColor.systemGreen.withAlphaComponent(0.16), NSColor.systemGreen.withAlphaComponent(0.6))
+        default: (NSColor(white: 1, alpha: 0.1), NSColor(white: 1, alpha: 0.3))
+        }
+    }
+
+    private func refreshHoverBox() {
+        guard let item = hoverHighlight, let style = hoverStyle(for: item),
+              let slot = slots.first(where: { $0.item == item }) else {
+            return hoverBox.hide()
+        }
+        hoverBox.show(in: slot.rect, fill: style.fill, border: style.border)
+    }
+
     private func highlight(_ r: NSRect) {
         NSColor.systemBlue.withAlphaComponent(0.85).setFill()
         NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6).fill()
     }
 
-    private enum ActionIcon { case cancel, save, copy }
-
     /// ✕ / download arrow / ✓ drawn as strokes in the same 14×14 box, centered in the slot, so all three
     /// share one size, baseline and weight regardless of how a symbol font would lay them out.
-    private func drawActionIcon(_ icon: ActionIcon, in r: NSRect, color: NSColor) {
+    static func drawActionIcon(_ icon: FinishAction, in r: NSRect, color: NSColor) {
         let c = NSPoint(x: r.midX, y: r.midY)
         let h: CGFloat = 6.5 // half of the icon box
         let path = NSBezierPath()
@@ -248,7 +294,36 @@ final class ToolbarView: NSView {
 
     // MARK: - Mouse
 
+    /// Pops the button and runs its action right away (clicks and keyboard shortcuts alike). The pop is a
+    /// Core Animation animation, so it keeps running smoothly while the export and the write block the main thread.
+    func press(_ action: FinishAction) {
+        guard !isShowingPressFeedback else { return }
+        let handler: (() -> Void)?
+        let item: Item
+        switch action {
+        case .cancel: (handler, item) = (onCancel, .cancel)
+        case .save: (handler, item) = (onSave, .save)
+        case .copy: (handler, item) = (onCopy, .copy)
+        }
+        guard let handler, let slot = slots.first(where: { $0.item == item }) else { return }
+        updateHover(nil)
+        pressedAction = action
+        flashView.show(action, in: slot.rect)
+        // One run-loop turn, so the pop is committed to the screen before the heavy work starts.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.pressedAction == action else { return }
+            handler()
+        }
+    }
+
+    /// Back to normal: the capture continues (a failed export, a cancelled save panel, another screen took over).
+    func clearPress() {
+        pressedAction = nil
+        flashView.hide()
+    }
+
     override func mouseDown(with event: NSEvent) {
+        guard !isShowingPressFeedback else { return }
         updateHover(nil)
         let p = convert(event.locationInWindow, from: nil)
         guard let slot = slots.first(where: { $0.item != .separator && $0.rect.contains(p) }) else { return }
@@ -256,9 +331,9 @@ final class ToolbarView: NSView {
         case .tool(let tool): onTool?(tool)
         case .undo: if canUndo { onUndo?() }
         case .redo: if canRedo { onRedo?() }
-        case .cancel: onCancel?()
-        case .save: onSave?()
-        case .copy: onCopy?()
+        case .cancel: press(.cancel)
+        case .save: press(.save)
+        case .copy: press(.copy)
         case .color(let i): onColor?(i)
         case .width(let i): onWidth?(i)
         case .mosaicMode(let brush): onMosaicMode?(brush)
@@ -269,6 +344,8 @@ final class ToolbarView: NSView {
     // MARK: - Hover tooltips
 
     private var hoveredItem: Item?
+    /// The button under the mouse, drawn with a hover background. Unlike the tooltip it stays on after a click.
+    private var hoverHighlight: Item? { didSet { if oldValue != hoverHighlight { refreshHoverBox() } } }
     private var hoverTimer: Timer?
 
     private func installHoverTracking() {
@@ -281,11 +358,23 @@ final class ToolbarView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        guard !isShowingPressFeedback else { return }
         let p = convert(event.locationInWindow, from: nil)
-        updateHover(slots.first { $0.item != .separator && $0.rect.contains(p) })
+        let slot = slots.first { $0.item != .separator && $0.rect.contains(p) }
+        hoverHighlight = slot?.item
+        updateHover(slot)
     }
 
-    override func mouseExited(with event: NSEvent) { updateHover(nil) }
+    override func mouseExited(with event: NSEvent) {
+        hoverHighlight = nil
+        updateHover(nil)
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        hoverHighlight = nil // don't come back lit up on the next selection
+        hoverBox.hide(animated: false)
+    }
 
     /// Moves the hover target; the tooltip appears after a short pause and hides at once on any change.
     private func updateHover(_ slot: Slot?) {
@@ -319,4 +408,136 @@ final class ToolbarView: NSView {
 
     override func mouseDragged(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {}
+}
+
+/// Draws the buttons through the toolbar, so they sit above the hover box.
+private final class SlotsView: NSView {
+    private let drawSlots: @MainActor () -> Void
+
+    init(draw: @escaping @MainActor () -> Void) {
+        drawSlots = draw
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) { drawSlots() }
+}
+
+/// Rounded box with a thin border behind the button under the mouse. It fades in where it appears, glides
+/// from button to button while the mouse moves along the toolbar, and fades out when the mouse leaves.
+private final class HoverBoxView: NSView {
+    private var isShown = false
+    private var shownRect: NSRect = .zero
+    private var shownFill: NSColor?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.borderWidth = 1
+        alphaValue = 0
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func show(in rect: NSRect, fill: NSColor, border: NSColor) {
+        guard !isShown || rect != shownRect || fill != shownFill else { return }
+        let wasShown = isShown
+        (isShown, shownRect, shownFill) = (true, rect, fill)
+
+        if !wasShown {
+            // Appear in place: jump there with no animation, then fade in.
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            frame = rect
+            layer?.backgroundColor = fill.cgColor
+            layer?.borderColor = border.cgColor
+            CATransaction.commit()
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = wasShown ? 0.14 : 0.16
+            context.timingFunction = CAMediaTimingFunction(name: wasShown ? .easeInEaseOut : .easeOut)
+            context.allowsImplicitAnimation = true
+            if wasShown {
+                animator().frame = rect
+                layer?.backgroundColor = fill.cgColor
+                layer?.borderColor = border.cgColor
+            }
+            animator().alphaValue = 1
+        }
+    }
+
+    func hide(animated: Bool = true) {
+        guard isShown || !animated else { return }
+        isShown = false
+        guard animated else {
+            layer?.removeAllAnimations()
+            alphaValue = 0
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animator().alphaValue = 0
+        }
+    }
+}
+
+/// The pressed finish button: filled with its color, white icon, popping in with a quick spring.
+private final class ActionFlashView: NSView {
+    private var action: ToolbarView.FinishAction = .copy
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func show(_ action: ToolbarView.FinishAction, in rect: NSRect) {
+        self.action = action
+        wantsLayer = true
+        frame = rect
+        isHidden = false
+        display() // content in the layer now, not at the next draw pass
+        guard let layer else { return }
+
+        // View layers keep their own anchor point, so scale about the center explicitly.
+        let px = rect.width * (0.5 - layer.anchorPoint.x)
+        let py = rect.height * (0.5 - layer.anchorPoint.y)
+        func scale(_ s: CGFloat) -> NSValue {
+            var t = CATransform3DMakeTranslation(px, py, 0)
+            t = CATransform3DScale(t, s, s, 1)
+            t = CATransform3DTranslate(t, -px, -py, 0)
+            return NSValue(caTransform3D: t)
+        }
+        let pop = CAKeyframeAnimation(keyPath: "transform")
+        pop.values = [scale(0.78), scale(1.1), scale(1)]
+        pop.keyTimes = [0, 0.45, 1]
+        pop.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+        pop.duration = 0.22
+        let fadeIn = CABasicAnimation(keyPath: "opacity")
+        fadeIn.fromValue = 0.4
+        fadeIn.toValue = 1
+        fadeIn.duration = 0.08
+        layer.add(pop, forKey: "pop")
+        layer.add(fadeIn, forKey: "fadeIn")
+    }
+
+    func hide() {
+        layer?.removeAllAnimations()
+        isHidden = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let fill: NSColor = switch action {
+        case .cancel: .systemRed
+        case .save: .systemBlue
+        case .copy: .systemGreen
+        }
+        fill.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+        ToolbarView.drawActionIcon(action, in: bounds, color: .white)
+    }
 }

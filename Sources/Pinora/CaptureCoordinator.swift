@@ -4,11 +4,16 @@ import AppKit
 @MainActor
 final class CaptureCoordinator {
     private var overlays: [OverlayWindow] = []
+    /// Panels of the last capture that are still fading out.
+    private var fading: [OverlayWindow] = []
     private var isCapturing = false
 
     func begin() {
         guard !isCapturing else { return }
         isCapturing = true
+        // A new capture right after the last one: don't let the fading panels end up in the snapshot.
+        fading.forEach { $0.orderOut(nil) }
+        fading.removeAll()
 
         // Window list first, in one system call, before anything of ours is on screen.
         let windowFrames = WindowList.onScreenFrames()
@@ -54,35 +59,56 @@ final class CaptureCoordinator {
         let target = overlays.first { NSMouseInRect(mouse, $0.frame, false) } ?? overlays.first
         target?.makeKey()
         target?.overlayView.activate()
-        NSCursor.crosshair.set()
+        Reticle.cursor.set()
     }
 
+    /// Starts the fade-out first and does the slow part (encoding, writing) after, so closing feels instant.
     private func finish(_ result: OverlayResult) {
         switch result {
         case .cancel:
-            break
+            dismiss()
         case .copy(let image):
-            ImageOutput.copyToPasteboard(image)
             ShutterSound.playIfEnabled()
+            dismiss()
+            ImageOutput.copyToPasteboard(image)
         case .save(let image):
-            // Overlays sit at .screenSaver level: hide them so a panel or alert is visible, and bring them
-            // back untouched if the user cancels or the write fails.
-            let keyOverlay = overlays.first { $0.isKeyWindow }
-            overlays.forEach { $0.orderOut(nil) }
-            let saved = AppSettings.shared.askLocation
-                ? ImageOutput.saveWithPanel(image)
-                : ImageOutput.saveToDefaultFolder(image)
-            if !saved {
-                overlays.forEach { $0.orderFrontRegardless() }
+            let windows = overlays
+            let keyOverlay = windows.first { $0.isKeyWindow }
+            let saved: Bool
+            if AppSettings.shared.askLocation {
+                // Overlays sit at .screenSaver level: hide them at once so the save panel is visible.
+                windows.forEach { $0.orderOut(nil) }
+                saved = ImageOutput.saveWithPanel(image)
+                if saved { dismiss(animated: false) }
+            } else {
+                dismiss()
+                saved = ImageOutput.saveToDefaultFolder(image)
+            }
+            guard saved else {
+                // Cancelled or failed: bring the capture back untouched.
+                fading.removeAll { windows.contains($0) }
+                overlays = windows
+                isCapturing = true
+                windows.forEach { $0.restore() }
                 NSApp.activate(ignoringOtherApps: true)
-                (keyOverlay ?? overlays.first)?.makeKey()
+                (keyOverlay ?? windows.first)?.makeKey()
                 return
             }
             ShutterSound.playIfEnabled()
         }
-        overlays.forEach { $0.orderOut(nil) }
+    }
+
+    private func dismiss(animated: Bool = true) {
+        let windows = overlays
         overlays.removeAll()
         isCapturing = false
+        guard animated else { return windows.forEach { $0.orderOut(nil) } }
+        fading += windows
+        for window in windows {
+            window.fadeOut { [weak self, weak window] in
+                self?.fading.removeAll { $0 === window }
+            }
+        }
     }
 }
 
