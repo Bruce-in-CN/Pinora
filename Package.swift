@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Shot",
+    name: "Pinora",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "Shot",
-            path: "Sources/Shot",
+            name: "Pinora",
+            path: "Sources/Pinora",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("Carbon"),

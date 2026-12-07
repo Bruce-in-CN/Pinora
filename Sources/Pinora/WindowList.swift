@@ -8,7 +8,7 @@ enum WindowList {
 
     /// Normal app windows (layer 0), front to back, as global CG frames: points, origin at the top-left of the
     /// primary display, y down (so displays left of / above the primary have negative coordinates).
-    /// Shot's own windows, the desktop and wallpaper are left out. The menu bar and Dock are skipped.
+    /// Pinora's own windows, the desktop and wallpaper are left out. The menu bar and Dock are skipped.
     static func onScreenFrames() -> [CGRect] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }

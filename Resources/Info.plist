@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Shot</string>
+    <string>Pinora</string>
     <key>CFBundleDisplayName</key>
-    <string>Shot</string>
+    <string>Pinora</string>
     <key>CFBundleIdentifier</key>
-    <string>app.shot.Shot</string>
+    <string>app.pinora.Pinora</string>
     <key>CFBundleExecutable</key>
-    <string>Shot</string>
+    <string>Pinora</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundlePackageType</key>

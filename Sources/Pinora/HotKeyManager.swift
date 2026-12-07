@@ -14,7 +14,7 @@ final class HotKeyManager {
     private var nextID: UInt32 = 1
     private var eventHandler: EventHandlerRef?
 
-    private static let signature: OSType = 0x5348_4F54 // 'SHOT'
+    private static let signature: OSType = 0x504E_5241 // 'PNRA'
 
     @discardableResult
     func register(_ hotKey: HotKey, action: @escaping () -> Void) -> Bool {

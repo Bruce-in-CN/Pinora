@@ -61,7 +61,7 @@ enum ImageOutput {
             copyToPasteboard(image) // also copy, so the shot can be pasted right away
             return true
         } catch {
-            NSLog("Shot: save failed: \(error)")
+            NSLog("Pinora: save failed: \(error)")
             NSAlert(error: error).runModal()
             return false
         }

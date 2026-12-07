@@ -36,10 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let image = Bundle.main.image(forResource: "MenuBarIcon") {
             image.size = NSSize(width: 18, height: 18)
             image.isTemplate = true
-            image.accessibilityDescription = "Shot"
+            image.accessibilityDescription = "Pinora"
             item.button?.image = image
         } else {
-            item.button?.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Shot")
+            item.button?.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Pinora")
         }
 
         let menu = NSMenu()
@@ -55,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         perm.target = self
         menu.addItem(perm)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "退出 Shot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "退出 Pinora", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         item.menu = menu
         statusItem = item
     }

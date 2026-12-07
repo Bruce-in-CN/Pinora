@@ -40,7 +40,7 @@ final class AppSettings: ObservableObject {
 
     static let defaultCombo = HotKey(keyCode: UInt32(kVK_ANSI_A), modifiers: UInt32(optionKey | shiftKey))
     static let defaultInterval: TimeInterval = 0.3
-    static let defaultFilenameTemplate = "Shot {date} {time}"
+    static let defaultFilenameTemplate = "Pinora {date} {time}"
     static let defaultJPEGQuality = 0.92
 
     enum Key {
@@ -112,8 +112,23 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// One-time copy of settings from the app's previous name (bundle id app.shot.Shot).
+    private static func migrateFromShot(into defaults: UserDefaults) {
+        let doneKey = "migration.fromShot"
+        guard !defaults.bool(forKey: doneKey) else { return }
+        defer { defaults.set(true, forKey: doneKey) }
+        guard let old = UserDefaults.standard.persistentDomain(forName: "app.shot.Shot") else { return }
+        for (key, value) in old where defaults.object(forKey: key) == nil {
+            if key == Key.filenameTemplate, let s = value as? String, s == "Shot {date} {time}" {
+                continue // keep the new default name
+            }
+            defaults.set(value, forKey: key)
+        }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        Self.migrateFromShot(into: defaults)
         func bool(_ key: String, _ fallback: Bool) -> Bool {
             defaults.object(forKey: key) == nil ? fallback : defaults.bool(forKey: key)
         }

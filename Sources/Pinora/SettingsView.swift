@@ -62,9 +62,9 @@ final class LoginItemModel: ObservableObject {
     var statusText: String {
         switch status {
         case .enabled: "已开启：登录 macOS 后自动启动。"
-        case .requiresApproval: "需要批准：请在「系统设置 › 通用 › 登录项」里允许 Shot。"
+        case .requiresApproval: "需要批准：请在「系统设置 › 通用 › 登录项」里允许 Pinora。"
         case .notRegistered: "未开启。"
-        case .notFound: "找不到可注册的应用。请把 Shot 放进「应用程序」文件夹后再试。"
+        case .notFound: "找不到可注册的应用。请把 Pinora 放进「应用程序」文件夹后再试。"
         @unknown default: "状态未知。"
         }
     }
@@ -79,8 +79,8 @@ struct GeneralTab: View {
     var body: some View {
         Form {
             Section {
-                Toggle("开机时启动 Shot", isOn: Binding(get: { login.isOn }, set: { login.set($0) }))
-                    .accessibilityLabel("开机时启动 Shot")
+                Toggle("开机时启动 Pinora", isOn: Binding(get: { login.isOn }, set: { login.set($0) }))
+                    .accessibilityLabel("开机时启动 Pinora")
                 if login.status == .requiresApproval {
                     Button("打开登录项设置") { SMAppService.openSystemSettingsLoginItems() }
                 }
@@ -202,7 +202,7 @@ struct ShortcutsTab: View {
                     LabeledContent("输入监控") {
                         HStack(spacing: 10) {
                             StatusBadge(granted: status?.detectorActive == true,
-                                        grantedText: "已生效", missingText: status?.tapFailed == true ? "需重启 Shot" : "未授权")
+                                        grantedText: "已生效", missingText: status?.tapFailed == true ? "需重启 Pinora" : "未授权")
                             if status?.detectorActive != true, status?.tapFailed != true {
                                 Button("去授权") { Permissions.requestInputMonitoring() }
                             }
@@ -212,7 +212,7 @@ struct ShortcutsTab: View {
                     if status?.detectorActive == true {
                         Text("双击修饰键已生效。")
                     } else if status?.tapFailed == true {
-                        Text("系统显示已授权，但监听还没建立。请退出并重新打开 Shot。")
+                        Text("系统显示已授权，但监听还没建立。请退出并重新打开 Pinora。")
                     } else {
                         Text("双击修饰键需要「输入监控」权限，授权后几秒内自动生效，无需重启。在此之前用 \((status?.activeCombo ?? settings.combo).displayString) 作为临时快捷键。")
                     }
@@ -348,7 +348,7 @@ struct PermissionsTab: View {
             Section {
                 permissionRow(
                     title: "屏幕录制", granted: screenRecording,
-                    detail: "截图需要读取屏幕内容。授权后需要重新启动 Shot。"
+                    detail: "截图需要读取屏幕内容。授权后需要重新启动 Pinora。"
                 ) {
                     if !CGRequestScreenCaptureAccess() { Permissions.openSystemSettings() }
                 }
@@ -405,7 +405,7 @@ struct AboutTab: View {
                 .resizable()
                 .frame(width: 96, height: 96)
                 .accessibilityHidden(true)
-            Text(info["CFBundleName"] as? String ?? "Shot")
+            Text(info["CFBundleName"] as? String ?? "Pinora")
                 .font(.title.weight(.semibold))
             Text(version)
                 .foregroundStyle(.secondary)

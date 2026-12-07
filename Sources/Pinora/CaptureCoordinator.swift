@@ -16,10 +16,10 @@ final class CaptureCoordinator {
             do {
                 let start = Date()
                 let snapshots = try await ScreenCapturer.snapshotAllDisplays()
-                NSLog("Shot: captured %d display(s) in %.0f ms", snapshots.count, Date().timeIntervalSince(start) * 1000)
+                NSLog("Pinora: captured %d display(s) in %.0f ms", snapshots.count, Date().timeIntervalSince(start) * 1000)
                 showOverlays(for: snapshots, windowFrames: windowFrames)
             } catch {
-                NSLog("Shot: capture failed: \(error)")
+                NSLog("Pinora: capture failed: \(error)")
                 isCapturing = false
                 Permissions.showOnboarding()
             }

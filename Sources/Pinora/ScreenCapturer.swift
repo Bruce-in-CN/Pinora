@@ -44,7 +44,7 @@ enum ScreenCapturer {
             let expectedW = Int((screen.frame.width * screen.backingScaleFactor).rounded())
             let expectedH = Int((screen.frame.height * screen.backingScaleFactor).rounded())
             if image.width != expectedW || image.height != expectedH {
-                NSLog("Shot: snapshot %dx%d px differs from screen %.0fx%.0f pt × %.1f (= %dx%d); the overlay maps by ratio",
+                NSLog("Pinora: snapshot %dx%d px differs from screen %.0fx%.0f pt × %.1f (= %dx%d); the overlay maps by ratio",
                       image.width, image.height, screen.frame.width, screen.frame.height,
                       screen.backingScaleFactor, expectedW, expectedH)
             }

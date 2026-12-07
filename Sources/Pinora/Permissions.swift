@@ -20,11 +20,11 @@ enum Permissions {
             return
         }
 
-        alert.messageText = "Shot 需要「屏幕录制」权限"
+        alert.messageText = "Pinora 需要「屏幕录制」权限"
         alert.informativeText = """
-        截图需要读取屏幕内容。请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」中打开 Shot。
+        截图需要读取屏幕内容。请在「系统设置 › 隐私与安全性 › 屏幕与系统录音」中打开 Pinora。
 
-        授权后需要重新启动 Shot 才会生效。macOS 可能会定期再次确认此权限，这是系统行为。
+        授权后需要重新启动 Pinora 才会生效。macOS 可能会定期再次确认此权限，这是系统行为。
         """
         alert.addButton(withTitle: "去授权")
         alert.addButton(withTitle: "稍后")
@@ -41,7 +41,7 @@ enum Permissions {
     /// Input Monitoring: needed to see a lone modifier double-tap system-wide (listen-only event tap).
     static var hasInputMonitoring: Bool { CGPreflightListenEventAccess() }
 
-    /// Registers Shot in the Input Monitoring list (system prompt) and opens that pane.
+    /// Registers Pinora in the Input Monitoring list (system prompt) and opens that pane.
     static func requestInputMonitoring() {
         _ = CGRequestListenEventAccess()
         openInputMonitoringSettings()
@@ -60,7 +60,7 @@ enum Permissions {
         let alert = NSAlert()
         alert.messageText = "双击 \(modifierSymbol) 需要「输入监控」权限"
         alert.informativeText = """
-        要在任何应用里检测「双击 \(modifierSymbol)」，Shot 需要在「系统设置 › 隐私与安全性 › 输入监控」中被允许。Shot 只用它判断修饰键，不记录任何按键内容。
+        要在任何应用里检测「双击 \(modifierSymbol)」，Pinora 需要在「系统设置 › 隐私与安全性 › 输入监控」中被允许。Pinora 只用它判断修饰键，不记录任何按键内容。
 
         授权后无需重启，通常几秒内自动生效。在此之前，截图仍可用 \(fallback)。
         """

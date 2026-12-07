@@ -1,5 +1,5 @@
 #!/usr/bin/env swift
-// Generates Shot's app icon (iconset + icns) and menu bar template icons.
+// Generates Pinora's app icon (iconset + icns) and menu bar template icons.
 // Usage: swift scripts/make-icon.swift [preview.png]
 import AppKit
 import CoreGraphics
