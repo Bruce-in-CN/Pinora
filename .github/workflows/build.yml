@@ -20,18 +20,27 @@ jobs:
       - name: Build Pinora.app
         run: ./scripts/build-app.sh
 
-      - name: Package Pinora-macOS.zip
-        run: ditto -c -k --sequesterRsrc --keepParent build/Pinora.app Pinora-macOS.zip
+      - name: Package Pinora-macOS.zip and Pinora-macOS.dmg
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent build/Pinora.app Pinora-macOS.zip
+          mkdir -p dmg_staging
+          cp -R build/Pinora.app dmg_staging/
+          ln -s /Applications dmg_staging/Applications
+          hdiutil create -volname "Pinora" -srcfolder dmg_staging -ov -format UDZO Pinora-macOS.dmg
 
-      - name: Upload artifact
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Pinora-macOS
-          path: Pinora-macOS.zip
+          path: |
+            Pinora-macOS.dmg
+            Pinora-macOS.zip
 
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Pinora-macOS.zip
+          files: |
+            Pinora-macOS.dmg
+            Pinora-macOS.zip
           generate_release_notes: true

@@ -22,7 +22,7 @@
 
 ### 方式一：下载预编译版本（Releases）
 
-1. 前往 [Releases](https://github.com/Bruce-in-CN/Pinora/releases) 下载 `Pinora-macOS.zip` 并解压，将 `Pinora.app` 拖入 `/Applications`。
+1. 前往 [Releases](https://github.com/Bruce-in-CN/Pinora/releases) 下载 `Pinora-macOS.dmg`（或 `Pinora-macOS.zip`），打开后将 `Pinora.app` 拖入 `Applications`。
 2. 由于本应用未经过 Apple Developer 公证（Notarization），首次打开如遇到“无法验证开发者”或“已损坏”提示，请在终端执行以下命令移除隔离属性后再打开：
 
 ```sh
