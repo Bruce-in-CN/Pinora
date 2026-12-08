@@ -22,25 +22,6 @@ func rgb(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> CGColor {
     CGColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a)
 }
 
-/// Four corner brackets inside `rect`.
-func brackets(_ c: CGContext, rect: CGRect, arm: CGFloat, lineWidth: CGFloat, color: CGColor) {
-    c.saveGState()
-    c.setStrokeColor(color); c.setLineWidth(lineWidth)
-    c.setLineCap(.round); c.setLineJoin(.round)
-    let r = rect, k = lineWidth * 1.2 // small corner rounding
-    let pts: [(CGPoint, CGPoint, CGPoint)] = [
-        (CGPoint(x: r.minX, y: r.minY + arm), CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.minX + arm, y: r.minY)),
-        (CGPoint(x: r.maxX - arm, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.minY + arm)),
-        (CGPoint(x: r.maxX, y: r.maxY - arm), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.maxX - arm, y: r.maxY)),
-        (CGPoint(x: r.minX + arm, y: r.maxY), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY - arm)),
-    ]
-    for (a, corner, b) in pts {
-        c.move(to: a); c.addArc(tangent1End: corner, tangent2End: b, radius: k); c.addLine(to: b)
-        c.strokePath()
-    }
-    c.restoreGState()
-}
-
 func appIcon(_ px: Int) -> CGImage {
     let c = makeContext(px)
     let s = CGFloat(px) / 1024
@@ -71,24 +52,43 @@ func appIcon(_ px: Int) -> CGImage {
     c.addPath(path); c.setStrokeColor(rgb(255, 255, 255, 0.18)); c.setLineWidth(4); c.strokePath()
     c.restoreGState()
 
-    // Brackets (with soft drop shadow) + highlight dot
-    let frame = CGRect(x: 512 - 235, y: 512 - 235, width: 470, height: 470)
+    // The mark (same shape as the menu bar icon): a white frame corner and a yellow dot, soft drop shadow.
     c.saveGState()
-    c.setShadow(offset: CGSize(width: 0, height: -8), blur: 14, color: rgb(10, 20, 100, 0.35))
-    brackets(c, rect: frame, arm: 150, lineWidth: 60, color: rgb(255, 255, 255))
-    c.setFillColor(rgb(255, 196, 46))
-    c.fillEllipse(in: CGRect(x: 512 - 78, y: 512 - 78, width: 156, height: 156))
+    c.setShadow(offset: CGSize(width: 0, height: -10), blur: 18, color: rgb(10, 20, 100, 0.35))
+    c.translateBy(x: 512, y: 512)
+    c.scaleBy(x: markScale, y: markScale)
+    c.translateBy(x: -9, y: -9)
+    markCorner(c, color: rgb(255, 255, 255))
+    markDot(c, color: rgb(255, 196, 46))
     c.restoreGState()
     return c.makeImage()!
 }
 
+/// The mark spans 2…16 of an 18-unit box; in the app icon it spans 480px of the 824px body.
+let markScale: CGFloat = 480 / 14
+
+/// Mark geometry, in the 18-unit box (y up). Every edge sits on a whole unit, so the 18px menu icon is crisp.
+func markCorner(_ c: CGContext, color: CGColor) {
+    c.setStrokeColor(color)
+    c.setLineWidth(3); c.setLineCap(.round); c.setLineJoin(.round)
+    c.move(to: CGPoint(x: 3.5, y: 7))
+    c.addArc(tangent1End: CGPoint(x: 3.5, y: 14.5), tangent2End: CGPoint(x: 11, y: 14.5), radius: 3.5)
+    c.addLine(to: CGPoint(x: 11, y: 14.5))
+    c.strokePath()
+}
+func markDot(_ c: CGContext, color: CGColor) {
+    c.setFillColor(color)
+    c.fillEllipse(in: CGRect(x: 10, y: 2, width: 6, height: 6))
+}
+
+/// Menu bar mark: one heavy frame corner and one heavy dot; the rest of the frame is left to the eye.
+/// Black template image in an 18pt box, edges on whole pixels at 1x, so it is crisp on any display.
 func menuIcon(_ px: Int) -> CGImage {
     let c = makeContext(px)
     let s = CGFloat(px) / 18
     c.scaleBy(x: s, y: s)
-    brackets(c, rect: CGRect(x: 2.4, y: 2.4, width: 13.2, height: 13.2), arm: 4.4, lineWidth: 1.6, color: rgb(0, 0, 0))
-    c.setFillColor(rgb(0, 0, 0))
-    c.fillEllipse(in: CGRect(x: 9 - 2.3, y: 9 - 2.3, width: 4.6, height: 4.6))
+    markCorner(c, color: rgb(0, 0, 0))
+    markDot(c, color: rgb(0, 0, 0))
     return c.makeImage()!
 }
 
